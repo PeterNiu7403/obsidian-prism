@@ -248,6 +248,10 @@ test('三端 Schema 默认值零改动 + isPerformanceModeExplicit / resolveEffe
     fs.writeFileSync(path.join(tmpDir, 'config.json'), JSON.stringify({ palette: 'warm', performanceMode: 'auto' }), 'utf8');
     assert.equal(tpl.resolvePerfModeAutoTag({ ...cdp.DEFAULT_CONFIG }), 2);
     assert.equal(tpl.resolvePerfModeAutoTag({ ...cdp.DEFAULT_CONFIG }, null), 2);
+    // 4b) 带 UTF-8 BOM 的 config.json（Windows 记事本 / PowerShell 5.1）显式 balanced 仍锁定显式 (0)，不被低配机自动降档
+    fs.writeFileSync(path.join(tmpDir, 'config.json'), '\uFEFF' + JSON.stringify({ palette: 'warm', performanceMode: 'balanced' }) + '\r\n', 'utf8');
+    assert.equal(tpl.resolvePerfModeAutoTag({ ...cdp.DEFAULT_CONFIG }), 0);
+    assert.equal(tpl.resolvePerfModeAutoTag({ ...cdp.DEFAULT_CONFIG }, null), 0);
     // 5) 部分显式补丁 { palette: 'warm', performanceMode: 'balanced' } -> 锁定显式 (0)
     assert.equal(tpl.resolvePerfModeAutoTag({ palette: 'warm', performanceMode: 'balanced' }), 0);
     assert.equal(tpl.resolvePerfModeAutoTag({ palette: 'warm' }), 1);

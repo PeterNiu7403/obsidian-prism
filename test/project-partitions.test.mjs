@@ -673,6 +673,12 @@ test('persistence: project-partitions.json atomic store, PROTECTED_USER_PATHS, a
     assert.equal(readBack.exists, true);
     assert.deepEqual(readBack.data, written);
 
+    // UTF-8 BOM (file re-saved by a Windows editor) is valid data, not corruption
+    fs.writeFileSync(filePath, '\uFEFF' + JSON.stringify(written, null, 2) + '\n', 'utf8');
+    const bomRead = cdp.readProjectPartitionsData(filePath);
+    assert.equal(bomRead.exists, true, 'BOM-prefixed project-partitions.json must still load');
+    assert.deepEqual(bomRead.data, written);
+
     fs.writeFileSync(filePath, '{corrupt', 'utf8');
     assert.equal(cdp.readProjectPartitionsData(filePath).exists, false);
 

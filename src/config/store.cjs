@@ -27,7 +27,8 @@ function createConfigStore({ rootDir = path.resolve(__dirname, '..', '..'), conf
       if (_configCache.value && _configCache.sig === sig) {
         return { ..._configCache.value };
       }
-      const diskRaw = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8'));
+      // Windows 记事本 / PowerShell 5.1 保存的 UTF-8 BOM 不是损坏：剥离后再解析，避免整份用户配置被静默判成默认值
+      const diskRaw = JSON.parse(fs.readFileSync(CONFIG_FILE, 'utf8').replace(/^\uFEFF/, ''));
       const reconciledDisk = reconcileConfigAliases(diskRaw);
       if (
         diskRaw &&
@@ -129,7 +130,7 @@ function createConfigStore({ rootDir = path.resolve(__dirname, '..', '..'), conf
       if (!st.isFile() || st.size > 256 * 1024) {
         return { exists: false, data: normalizeProjectPartitionsData(null) };
       }
-      const parsed = JSON.parse(fs.readFileSync(resolved, 'utf8'));
+      const parsed = JSON.parse(fs.readFileSync(resolved, 'utf8').replace(/^\uFEFF/, ''));
       return { exists: true, data: normalizeProjectPartitionsData(parsed) };
     } catch {
       return { exists: false, data: normalizeProjectPartitionsData(null) };

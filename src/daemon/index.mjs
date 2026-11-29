@@ -514,7 +514,7 @@ function resolveCliShardedBundleCachePath(rootDir, gitRepoDir) {
 
 export function readCliPollIntervalMs(rootDir) {
   try {
-    const raw = JSON.parse(fs.readFileSync(path.join(rootDir || DEFAULT_ROOT_DIR, 'config.json'), 'utf8'));
+    const raw = JSON.parse(fs.readFileSync(path.join(rootDir || DEFAULT_ROOT_DIR, 'config.json'), 'utf8').replace(/^\uFEFF/, ''));
     const v = raw && typeof raw === 'object' ? raw.pollIntervalMs : undefined;
     if (typeof v === 'number' && Number.isInteger(v) && v >= 500 && v <= 60000) return v;
   } catch {}

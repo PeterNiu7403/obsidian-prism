@@ -1158,7 +1158,42 @@ test('readCliPollIntervalMs parses valid integer pollIntervalMs within [500, 600
     assert.equal(readCliPollIntervalMs(tmp), undefined);
     fs.writeFileSync(path.join(tmp, 'config.json'), JSON.stringify({ pollIntervalMs: 1200.5 }), 'utf8');
     assert.equal(readCliPollIntervalMs(tmp), undefined);
+    fs.writeFileSync(path.join(tmp, 'config.json'), '\uFEFF' + JSON.stringify({ pollIntervalMs: 4200 }), 'utf8');
+    assert.equal(readCliPollIntervalMs(tmp), 4200, 'UTF-8 BOM config.json must still yield pollIntervalMs');
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('UTF-8 BOM config.json: RelaunchGuard honors autoPromptCdpRelaunch=false and updateConfigBatch keeps the user config on disk', async () => {
+  const { RelaunchGuard } = await import('../src/daemon/relaunch-guard.mjs');
+  const { createConfigStore } = require(path.join(ROOT_DIR, 'src', 'config', 'store.cjs'));
+  const tmpDir = makeTempDir('prism-cfg-bom-');
+  try {
+    const cfgPath = path.join(tmpDir, 'config.json');
+    const user = { palette: 'warm', motionLevel: 'subtle', mascot: 'off', autoPromptCdpRelaunch: false };
+    fs.writeFileSync(cfgPath, '\uFEFF' + JSON.stringify(user, null, 2) + '\r\n', 'utf8');
+
+    // 1) Relaunch prompt opt-out must not be lost behind the BOM
+    const rg = new RelaunchGuard({ rootDir: tmpDir, isRunning: () => true, hasLoopTimer: () => true, log: () => {} });
+    assert.equal(rg.readDiskRawConfig().autoPromptCdpRelaunch, false);
+
+    // 2) Settings-panel write path: one toggle must not replace every other user key with DEFAULT_CONFIG
+    const store = createConfigStore({ configFile: cfgPath });
+    const daemon = makeMinimalDaemon({ rootDir: tmpDir });
+    daemon.cdp.CONFIG_PATH = cfgPath;
+    daemon.cdp.readConfig = () => store.readConfig();
+    daemon.cdp.invalidateConfigCache = () => store.invalidateConfigCache();
+    assert.equal(daemon.updateConfigBatch({ language: 'zh-CN' }), true);
+
+    const diskBuf = fs.readFileSync(cfgPath);
+    assert.equal(diskBuf[0] === 0xef && diskBuf[1] === 0xbb && diskBuf[2] === 0xbf, false, 'daemon rewrite must be UTF-8 without BOM');
+    const disk = JSON.parse(diskBuf.toString('utf8'));
+    assert.equal(disk.language, 'zh-CN');
+    for (const [k, v] of Object.entries(user)) {
+      assert.equal(disk[k], v, `updateConfigBatch after a BOM read must preserve ${k}=${v}`);
+    }
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
   }
 });

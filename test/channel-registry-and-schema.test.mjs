@@ -730,3 +730,40 @@ test('settings-panel PRISM_SETTINGS_SCHEMA stays 100% in sync with all 47 user-f
     }
   }
 });
+
+test('config store: UTF-8 BOM config.json keeps user values on read and survives the next settings write', () => {
+  const { createConfigStore } = require(path.join(ROOT, 'src', 'config', 'store.cjs'));
+  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'prism-cfg-bom-'));
+  const cfgPath = path.join(tmpDir, 'config.json');
+  const store = createConfigStore({ configFile: cfgPath });
+  const hasBom = (buf) => buf[0] === 0xef && buf[1] === 0xbb && buf[2] === 0xbf;
+  try {
+    // Windows Notepad / PowerShell 5.1 `Set-Content -Encoding UTF8` save config.json as UTF-8 with BOM + CRLF
+    const user = { palette: 'warm', motionLevel: 'subtle', mascot: 'off', language: 'en', autoPromptCdpRelaunch: false };
+    fs.writeFileSync(cfgPath, '﻿' + JSON.stringify(user, null, 2).replace(/\n/g, '\r\n') + '\r\n', 'utf8');
+    assert.equal(hasBom(fs.readFileSync(cfgPath)), true, 'fixture must really start with EF BB BF');
+
+    const cfg = store.readConfig();
+    for (const [k, v] of Object.entries(user)) {
+      assert.equal(cfg[k], v, `BOM config.json must keep user value ${k}=${v} instead of falling back to DEFAULT_CONFIG`);
+    }
+    assert.equal(cfg.cornerStyle, cdp.DEFAULT_CONFIG.cornerStyle, 'keys missing on disk still take schema defaults');
+
+    // Settings toggle path (read -> patch one key -> write): the user's other keys must not be reset to defaults
+    store.writeConfig({ ...store.readConfig(), cornerStyle: 'soft' });
+    const diskBuf = fs.readFileSync(cfgPath);
+    assert.equal(hasBom(diskBuf), false, 'config.json written by the store must be UTF-8 without BOM');
+    const disk = JSON.parse(diskBuf.toString('utf8'));
+    assert.equal(disk.cornerStyle, 'soft');
+    for (const [k, v] of Object.entries(user)) {
+      assert.equal(disk[k], v, `settings write after a BOM read must preserve ${k}=${v} on disk`);
+    }
+
+    // A BOM is not a licence to accept broken JSON: real corruption still fails closed to defaults
+    fs.writeFileSync(cfgPath, '﻿{"palette": "warm",', 'utf8');
+    store.invalidateConfigCache();
+    assert.deepEqual(store.readConfig(), { ...cdp.DEFAULT_CONFIG });
+  } finally {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+});

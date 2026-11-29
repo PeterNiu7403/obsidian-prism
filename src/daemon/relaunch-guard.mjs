@@ -62,7 +62,7 @@ export class RelaunchGuard {
     try {
       const cfgPath = path.join(this._rootDir, 'config.json');
       if (!fs.existsSync(cfgPath)) return {};
-      return JSON.parse(fs.readFileSync(cfgPath, 'utf8')) || {};
+      return JSON.parse(fs.readFileSync(cfgPath, 'utf8').replace(/^\uFEFF/, '')) || {};
     } catch {
       return {};
     }

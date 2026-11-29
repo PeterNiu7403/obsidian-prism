@@ -85,7 +85,7 @@ function createCh1Templates({
       }
       const sig = `${st.mtimeMs}:${st.size}:${st.ctimeMs}`;
       if (_diskPerfCache.sig === sig) return _diskPerfCache;
-      const raw = JSON.parse(fs.readFileSync(cfgPath, 'utf8'));
+      const raw = JSON.parse(fs.readFileSync(cfgPath, 'utf8').replace(/^\uFEFF/, ''));
       const explicit = isPerformanceModeExplicit(raw);
       const isAuto = Boolean(
         raw &&
